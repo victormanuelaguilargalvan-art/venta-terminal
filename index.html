@@ -69,6 +69,12 @@ tr.tip td:first-child{color:var(--mustard);font-weight:500}
 #ztbl input.zname{flex:none;width:auto;min-width:6ch;font:inherit;font-weight:600;background:transparent;color:inherit;border:0;border-bottom:1px dashed var(--muted);border-radius:0;padding:2px 0}
 #ztbl input.zname:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .zmeta{font-weight:400;color:var(--muted)}
+.seg{display:flex;border:1px solid var(--accent);border-radius:4px;overflow:hidden;flex:none}
+.seg button{border:0;border-radius:0;background:transparent;color:var(--accent);padding:8px 14px}
+.seg button.on{background:var(--accent);color:var(--accent-fg)}
+tr.sub td:first-child{padding-left:28px}
+td.pvs{font-family:var(--sans);font-size:12px;color:var(--muted);text-align:left;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+tr.zone td.pvs{color:var(--muted);font-weight:400}
 </style>
 
 <main>
@@ -115,6 +121,8 @@ tr.tip td:first-child{color:var(--mustard);font-weight:500}
       <span class="msg" id="dlmsg" role="status"></span>
     </div>
     <p class="note" id="cut"></p>
+    <h2 style="margin-top:6px">Por brazalete (vendedor) en este punto de venta</h2>
+    <div class="scroll"><table id="tblB"></table></div>
   </section>
 
   <section class="step" id="s4" aria-disabled="true">
@@ -128,6 +136,29 @@ tr.tip td:first-child{color:var(--mustard);font-weight:500}
     <div id="serialResult" hidden>
       <div class="stats" id="serialStats"></div>
       <div class="scroll"><table id="serialTbl"></table></div>
+      <div class="scroll"><table id="serialTblB"></table></div>
+    </div>
+  </section>
+
+  <section class="step" id="s5" aria-disabled="true">
+    <h2>5. Venta por terminal y brazalete (vendedor)</h2>
+    <div class="row">
+      <select id="bcol" aria-label="Columna del brazalete"></select>
+      <button id="bcolGo" class="ghost">Usar esta columna</button>
+    </div>
+    <p class="msg" id="bmsg" role="status" aria-live="polite"></p>
+    <div id="bbody" hidden>
+      <div class="row">
+        <div class="seg" role="group" aria-label="Agrupar">
+          <button id="bmT" class="on" aria-pressed="true">Terminal &rarr; brazaletes</button>
+          <button id="bmS" aria-pressed="false">Brazalete &rarr; terminales</button>
+        </div>
+        <input id="bq" type="text" placeholder="Filtrar por terminal, brazalete o PV" aria-label="Filtrar">
+      </div>
+      <div class="stats" id="bstats"></div>
+      <div class="scroll" style="max-height:560px"><table id="btbl"></table></div>
+      <div class="row"><button id="bdl">Descargar Excel por brazalete</button><span class="msg" id="bdlmsg" role="status"></span></div>
+      <p class="note">Cada venta se asigna al brazalete de su orden. Tickets = ordenes distintas. Las lineas sin brazalete quedan en "SIN BRAZALETE". El Excel trae dos hojas: terminal &rarr; brazalete y brazalete &rarr; terminal.</p>
     </div>
   </section>
 </main>
@@ -226,6 +257,23 @@ var XL=(function(){
     }
     return out;
   }
+  /* header(info, hoja) -> encabezados de la primera fila (lee solo el inicio de la hoja) */
+  async function header(info,sheet){
+    var ent=info.dir[info.sheets[sheet]];
+    if(!ent)throw new Error('No encontre la hoja "'+sheet+'".');
+    var rd=await openEntry(info.file,ent),dec=new TextDecoder(),buf='';
+    for(;;){
+      var r=await rd.read();if(r.done)break;
+      buf+=dec.decode(r.value,{stream:true});
+      var s=buf.indexOf('<row');if(s<0)continue;
+      var gt=buf.indexOf('>',s),e=gt<0?-1:buf.indexOf('</row>',gt);
+      if(e<0)continue;
+      try{rd.cancel()}catch(x){}
+      var h=parseRow(buf.substring(gt+1,e),info.shared,null);
+      return Array.from(h,function(x){return x==null?'':String(x)});
+    }
+    return [];
+  }
   /* rows(info, hoja, columnas, cb(valores), progreso(filas, fraccion)) */
   async function rows(info,sheet,names,cb,prog){
     var ent=info.dir[info.sheets[sheet]];
@@ -306,8 +354,8 @@ var XL=(function(){
   }
   /* write(nombreHoja, filas, {widths:[], heights:{fila:alto}, freeze:{x,y}}) -> Blob .xlsx
      celda = valor | {v, s:{b,color,fill,fmt:'M'|'P',h,v,wrap,indent}} */
-  function write(sheetName,rowsArr,o){
-    o=o||{};var st=new Styles(),x='';
+  function sheetXml(rowsArr,o,st){
+    o=o||{};var x='';
     rowsArr.forEach(function(r,ri){
       var rx='';
       r.forEach(function(c,ci){
@@ -329,14 +377,27 @@ var XL=(function(){
     }
     var cols='';
     if(o.widths)cols='<cols>'+o.widths.map(function(w,i){return '<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>'}).join('')+'</cols>';
-    var sheet=XMLH+'<worksheet xmlns="'+NS+'"><sheetViews><sheetView workbookViewId="0">'+pane+'</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>'+cols+'<sheetData>'+x+'</sheetData></worksheet>';
-    var ctypes=XMLH+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>';
-    var rels=XMLH+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="'+RNS+'/officeDocument" Target="xl/workbook.xml"/></Relationships>';
-    var wb=XMLH+'<workbook xmlns="'+NS+'" xmlns:r="'+RNS+'"><sheets><sheet name="'+xe(sheetName)+'" sheetId="1" r:id="rId1"/></sheets></workbook>';
-    var wrels=XMLH+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="'+RNS+'/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="'+RNS+'/styles" Target="styles.xml"/></Relationships>';
-    return zip([{name:'[Content_Types].xml',data:ctypes},{name:'_rels/.rels',data:rels},{name:'xl/workbook.xml',data:wb},{name:'xl/_rels/workbook.xml.rels',data:wrels},{name:'xl/styles.xml',data:st.xml()},{name:'xl/worksheets/sheet1.xml',data:sheet}]);
+    return XMLH+'<worksheet xmlns="'+NS+'"><sheetViews><sheetView workbookViewId="0">'+pane+'</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>'+cols+'<sheetData>'+x+'</sheetData></worksheet>';
   }
-  return {open:open,rows:rows,write:write};
+  /* writeBook([{name, rows, opts}]) -> Blob .xlsx con varias hojas */
+  function writeBook(list){
+    var st=new Styles(),files=[],ov='',sh='',wr='';
+    list.forEach(function(s,i){
+      var n=i+1,nm=String(s.name).replace(/[\[\]:*?\/\\]/g,' ').slice(0,31);
+      files.push({name:'xl/worksheets/sheet'+n+'.xml',data:sheetXml(s.rows,s.opts,st)});
+      ov+='<Override PartName="/xl/worksheets/sheet'+n+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+      sh+='<sheet name="'+xe(nm)+'" sheetId="'+n+'" r:id="rId'+n+'"/>';
+      wr+='<Relationship Id="rId'+n+'" Type="'+RNS+'/worksheet" Target="worksheets/sheet'+n+'.xml"/>';
+    });
+    var sid=list.length+1;
+    var ctypes=XMLH+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+ov+'<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>';
+    var rels=XMLH+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="'+RNS+'/officeDocument" Target="xl/workbook.xml"/></Relationships>';
+    var wb=XMLH+'<workbook xmlns="'+NS+'" xmlns:r="'+RNS+'"><sheets>'+sh+'</sheets></workbook>';
+    var wrels=XMLH+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+wr+'<Relationship Id="rId'+sid+'" Type="'+RNS+'/styles" Target="styles.xml"/></Relationships>';
+    return zip([{name:'[Content_Types].xml',data:ctypes},{name:'_rels/.rels',data:rels},{name:'xl/workbook.xml',data:wb},{name:'xl/_rels/workbook.xml.rels',data:wrels},{name:'xl/styles.xml',data:st.xml()}].concat(files));
+  }
+  function write(sheetName,rowsArr,o){return writeBook([{name:sheetName,rows:rowsArr,opts:o}])}
+  return {open:open,rows:rows,header:header,write:write,writeBook:writeBook};
 })();
 </script>
 <script>
@@ -369,25 +430,34 @@ var XL=(function(){
       setStatus(label+': '+Math.round(fr*100)+'% ('+n.toLocaleString('es-MX')+' filas)','',true)};
   }
   async function load(f){
-    D=null;RES=null;$('s2').setAttribute('aria-disabled','true');$('go').disabled=true;$('s3').hidden=true;$('s4').setAttribute('aria-disabled','true');$('serialGo').disabled=true;$('serialSearch').value='';$('serialStatus').textContent='';$('serialResult').hidden=true;$('sz').hidden=true;$('zpanel').hidden=true;$('zbtn').setAttribute('aria-expanded','false');$('zbtn').textContent='Ver zonas y ventas por punto de venta';
+    D=null;RES=null;$('s5').setAttribute('aria-disabled','true');$('bbody').hidden=true;$('bmsg').textContent='';$('bcol').innerHTML='';$('s2').setAttribute('aria-disabled','true');$('go').disabled=true;$('s3').hidden=true;$('s4').setAttribute('aria-disabled','true');$('serialGo').disabled=true;$('serialSearch').value='';$('serialStatus').textContent='';$('serialResult').hidden=true;$('sz').hidden=true;$('zpanel').hidden=true;$('zbtn').setAttribute('aria-expanded','false');$('zbtn').textContent='Ver zonas y ventas por punto de venta';
     setStatus('Leyendo '+esc(f.name)+' ('+(f.size/1048576).toFixed(1)+' MB). Puede tardar un par de minutos; no cierres la pestana.','',true);
     await tick();
     try{
       if(!(f.stream&&typeof DecompressionStream!=='undefined'))throw new Error('Este navegador es muy antiguo para leer el archivo. Usa una version reciente de Chrome, Edge, Safari o Firefox.');
       var info=await XL.open(f);
       if(!info.sheets[PS_SHEET]||!info.sheets[PAY_SHEET])throw new Error('El archivo no tiene las hojas "'+PS_SHEET+'" y "'+PAY_SHEET+'".');
-      var term=new Map(),byUser=new Map(),n=0;
-      await XL.rows(info,PAY_SHEET,['OrderId','TerminalId'],function(v){
+      var hPs=await XL.header(info,PS_SHEET),hPay=await XL.header(info,PAY_SHEET);
+      var sc=findSeller(hPs),scSheet=PS_SHEET;
+      if(sc==null){sc=findSeller(hPay);scSheet=PAY_SHEET}
+      var term=new Map(),byUser=new Map(),sellerMap=new Map(),n=0;
+      var payCols=['OrderId','TerminalId'];if(sc!=null&&scSheet===PAY_SHEET)payCols.push(sc);
+      await XL.rows(info,PAY_SHEET,payCols,function(v){
         if(v[0]!=null&&v[1]!=null&&!term.has(v[0]))term.set(v[0],String(v[1]).trim());
+        if(v.length>2&&v[0]!=null&&v[2]!=null&&String(v[2]).trim()!==''&&!sellerMap.has(v[0]))sellerMap.set(v[0],String(v[2]).trim());
       },progress('Leyendo pagos'));
-      await XL.rows(info,PS_SHEET,['OrderId','PointSaleName','ProductName','Monto Total Productos','Propina','ZoneId'],function(v){
+      var psCols=['OrderId','PointSaleName','ProductName','Monto Total Productos','Propina','ZoneId'];if(sc!=null&&scSheet===PS_SHEET)psCols.push(sc);
+      await XL.rows(info,PS_SHEET,psCols,function(v){
         if(v[1]==null)return;
         var u=String(v[1]).trim(),e=byUser.get(u);
         if(!e){e={rows:[],total:0,tip:0,zone:v[5]};byUser.set(u,e)}
         var m=Number(v[3])||0,tp=Number(v[4])||0;
-        e.rows.push([v[0],String(v[2]).trim(),m,tp]);e.total+=m;e.tip+=tp;n++;
+        var s=v.length>6&&v[6]!=null&&String(v[6]).trim()!==''?String(v[6]).trim():null;
+        e.rows.push([v[0],String(v[2]).trim(),m,tp,s]);e.total+=m;e.tip+=tp;n++;
       },progress('Leyendo ventas'));
-      D={byUser:byUser,term:term,name:f.name};
+      D={byUser:byUser,term:term,name:f.name,info:info,heads:{},seller:{col:sc,sheet:sc==null?null:scSheet,map:sellerMap}};
+      D.heads[PS_SHEET]=hPs;D.heads[PAY_SHEET]=hPay;
+      setupSellerUI();
       $('s4').removeAttribute('aria-disabled');$('serialGo').disabled=false;
       var names=Array.from(byUser.keys()).sort();
       $('user').innerHTML=names.map(function(u){return '<option value="'+esc(u)+'"'+(byUser.get(u).tip>0?' class="tip"':'')+'>'+esc(u)+' - '+money.format(byUser.get(u).total)+'</option>'}).join('');
@@ -496,6 +566,147 @@ var XL=(function(){
   $('ztbl').addEventListener('click',function(e){pick(e.target.closest('tr.usr'))});
   $('ztbl').addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){var tr=e.target.closest('tr.usr');if(tr){e.preventDefault();pick(tr)}}});
 
+  /* ---------- Brazaletes (vendedor) ---------- */
+  var NOB='SIN BRAZALETE', BMODE='T', BAGG=null;
+  function normH(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'')}
+  function findSeller(h){
+    var key='(vendedor|seller|brazalete|bracelet|wristband|pulsera|cajero|cashier|employee|empleado)';
+    var pats=[new RegExp('^'+key+'id$'),new RegExp('^id'+key+'$'),new RegExp(key+'.*id|id.*'+key),new RegExp(key)];
+    for(var p=0;p<pats.length;p++)for(var i=0;i<h.length;i++){
+      var n=normH(h[i]);if(!n||!pats[p].test(n))continue;
+      if(p<3&&/name|nombre/.test(n))continue;
+      return h[i];
+    }
+    return null;
+  }
+  function sellerOf(r){
+    var s=r[4];if(s==null)s=D.seller.map.get(r[0]);
+    return s==null||s===''?NOB:String(s);
+  }
+  function setupSellerUI(){
+    var opts='';
+    [PS_SHEET,PAY_SHEET].forEach(function(sh){
+      (D.heads[sh]||[]).forEach(function(h){if(!h.trim())return;
+        var v=sh+'\u0001'+h,sel=(D.seller.col===h&&D.seller.sheet===sh)?' selected':'';
+        opts+='<option value="'+esc(v)+'"'+sel+'>'+esc(h)+' ('+esc(sh)+')</option>'});
+    });
+    $('bcol').innerHTML=(D.seller.col==null?'<option value="" selected>Elige la columna del brazalete...</option>':'')+opts;
+    $('s5').removeAttribute('aria-disabled');
+    if(D.seller.col==null){
+      $('bmsg').className='msg bad';
+      $('bmsg').textContent='No encontre automaticamente una columna de brazalete/vendedor. Eligela en la lista y presiona "Usar esta columna".';
+      $('bbody').hidden=true;
+    }else{
+      $('bmsg').className='msg ok';
+      $('bmsg').textContent='Columna de brazalete: "'+D.seller.col+'" (hoja '+D.seller.sheet+').';
+      $('bbody').hidden=false;renderB();
+    }
+  }
+  $('bcolGo').onclick=async function(){
+    if(!D)return;
+    var v=$('bcol').value;if(!v){$('bmsg').className='msg bad';$('bmsg').textContent='Elige una columna.';return}
+    var k=v.indexOf('\u0001'),sh=v.slice(0,k),col=v.slice(k+1);
+    var btn=this;btn.disabled=true;
+    $('bmsg').className='msg';$('bmsg').textContent='Leyendo "'+col+'" de '+sh+'...';
+    try{
+      var map=new Map();
+      await XL.rows(D.info,sh,['OrderId',col],function(x){
+        if(x[0]!=null&&x[1]!=null&&String(x[1]).trim()!==''&&!map.has(x[0]))map.set(x[0],String(x[1]).trim());
+      },function(c,fr){$('bmsg').textContent='Leyendo "'+col+'" de '+sh+': '+Math.round(fr*100)+'%'});
+      D.byUser.forEach(function(e){e.rows.forEach(function(r){r[4]=null})});
+      D.seller={col:col,sheet:sh,map:map};
+      setupSellerUI();
+      if(RES&&!$('s3').hidden)$('go').click();
+    }catch(err){$('bmsg').className='msg bad';$('bmsg').textContent=err&&err.message||String(err)}
+    btn.disabled=false;
+  };
+  function node(k){return {k:k,total:0,tip:0,orders:new Set(),pvs:new Set(),ch:new Map()}}
+  function bump(g,user,r){g.total+=r[2];g.tip+=r[3];g.orders.add(r[0]);g.pvs.add(user)}
+  /* aggregate(filtro(user,row,terminal)) -> {T: terminal->brazaletes, S: brazalete->terminales, tot} */
+  function aggregate(filter){
+    var T=new Map(),S=new Map(),tot=node('TOTAL');
+    D.byUser.forEach(function(e,user){
+      e.rows.forEach(function(r){
+        var t=D.term.get(r[0])||'SIN TERMINAL';
+        if(filter&&!filter(user,r,t))return;
+        var s=sellerOf(r);
+        [[T,t,s],[S,s,t]].forEach(function(x){
+          var g=x[0].get(x[1]);if(!g){g=node(x[1]);x[0].set(x[1],g)}
+          bump(g,user,r);
+          var c=g.ch.get(x[2]);if(!c){c=node(x[2]);g.ch.set(x[2],c)}
+          bump(c,user,r);
+        });
+        bump(tot,user,r);
+      });
+    });
+    return {T:T,S:S,tot:tot};
+  }
+  function sorted(m){return Array.from(m.values()).sort(function(a,b){return b.total-a.total})}
+  function pvTxt(set){var a=Array.from(set).sort();return a.length<=2?a.join(', '):a.slice(0,2).join(', ')+' +'+(a.length-2)}
+  function tableB(A,mode,q){
+    var M=mode==='S'?A.S:A.T, childLbl=mode==='S'?'terminales':'brazaletes';
+    q=(q||'').trim().toLocaleLowerCase('es-MX');
+    var has=function(g){return !q||g.k.toLocaleLowerCase('es-MX').indexOf(q)>=0||Array.from(g.pvs).some(function(p){return p.toLocaleLowerCase('es-MX').indexOf(q)>=0})};
+    var h='<thead><tr><th>'+(mode==='S'?'Brazalete / terminal':'Terminal / brazalete')+'</th><th style="text-align:left">PV</th><th>Tickets</th><th>Venta sin propina</th><th>Propinas</th><th>Total + propina</th></tr></thead><tbody>';
+    var shown=0;
+    sorted(M).forEach(function(g){
+      var kids=sorted(g.ch),gm=has(g),vis=gm?kids:kids.filter(has);
+      if(!vis.length)return;shown++;
+      h+='<tr class="zone"><td>'+esc(g.k)+' <span class="zmeta">- '+g.ch.size+' '+childLbl+'</span></td><td class="pvs" title="'+esc(Array.from(g.pvs).sort().join(', '))+'">'+esc(pvTxt(g.pvs))+'</td><td>'+g.orders.size.toLocaleString('es-MX')+'</td><td>'+money2.format(r2(g.total))+'</td><td>'+money2.format(r2(g.tip))+'</td><td>'+money2.format(r2(g.total+g.tip))+'</td></tr>';
+      vis.forEach(function(c){
+        h+='<tr class="sub"><td>'+esc(c.k)+'</td><td class="pvs" title="'+esc(Array.from(c.pvs).sort().join(', '))+'">'+esc(pvTxt(c.pvs))+'</td><td>'+c.orders.size.toLocaleString('es-MX')+'</td><td>'+money2.format(r2(c.total))+'</td><td>'+money2.format(r2(c.tip))+'</td><td>'+money2.format(r2(c.total+c.tip))+'</td></tr>';
+      });
+    });
+    if(!shown)h+='<tr><td colspan="6" style="text-align:left">Sin resultados.</td></tr>';
+    var t=A.tot;
+    h+='<tr class="total"><td>TOTAL</td><td></td><td>'+t.orders.size.toLocaleString('es-MX')+'</td><td>'+money2.format(r2(t.total))+'</td><td>'+money2.format(r2(t.tip))+'</td><td>'+money2.format(r2(t.total+t.tip))+'</td></tr></tbody>';
+    return h;
+  }
+  function renderB(){
+    if(!D||D.seller.col==null)return;
+    BAGG=aggregate(null);
+    var t=BAGG.tot,nob=BAGG.S.get(NOB);
+    $('bstats').innerHTML=[['Brazaletes',BAGG.S.size-(nob?1:0)],['Terminales',BAGG.T.size],['Tickets',t.orders.size.toLocaleString('es-MX')],['Venta sin propina',money2.format(r2(t.total))],['Propinas',money2.format(r2(t.tip))],['Total + propina',money2.format(r2(t.total+t.tip))]]
+      .concat(nob?[['Sin brazalete',money2.format(r2(nob.total+nob.tip))]]:[])
+      .map(function(x){return '<div><span>'+x[0]+'</span><strong>'+x[1]+'</strong></div>'}).join('');
+    drawB();
+  }
+  function drawB(){if(BAGG)$('btbl').innerHTML=tableB(BAGG,BMODE,$('bq').value)}
+  function setMode(m){BMODE=m;$('bmT').classList.toggle('on',m==='T');$('bmS').classList.toggle('on',m==='S');$('bmT').setAttribute('aria-pressed',String(m==='T'));$('bmS').setAttribute('aria-pressed',String(m==='S'));drawB()}
+  $('bmT').onclick=function(){setMode('T')};
+  $('bmS').onclick=function(){setMode('S')};
+  var bqT=null;$('bq').addEventListener('input',function(){clearTimeout(bqT);bqT=setTimeout(drawB,200)});
+  function sheetB(A,mode){
+    var HS={b:1,color:'FFFFFFFF',fill:'FF1F4E78',h:'center',v:'center',wrap:1},HL={b:1,color:'FFFFFFFF',fill:'FF1F4E78',h:'left',v:'center',wrap:1};
+    var out=[[{v:mode==='S'?'Brazalete / terminal':'Terminal / brazalete',s:HL},{v:'Puntos de venta',s:HL},{v:'Tickets',s:HS},{v:'Venta sin propina',s:HS},{v:'Propinas',s:HS},{v:'Total + propina',s:HS}]];
+    function line(g,label,bold,child){
+      var nb=bold?{b:1,fill:'FFDDEBF7'}:{};
+      var f=function(o){var s={};for(var k in nb)s[k]=nb[k];for(var k2 in o)s[k2]=o[k2];return s};
+      return [{v:label,s:child?{h:'left',indent:2}:f({})},{v:Array.from(g.pvs).sort().join(', '),s:f({})},{v:g.orders.size,s:f({})},{v:r2(g.total),s:f({fmt:'P'})},{v:r2(g.tip),s:f({fmt:'P'})},{v:r2(g.total+g.tip),s:f({fmt:'P'})}];
+    }
+    sorted(mode==='S'?A.S:A.T).forEach(function(g){
+      out.push(line(g,g.k+' - '+g.ch.size+(mode==='S'?' terminales':' brazaletes'),true,false));
+      sorted(g.ch).forEach(function(c){out.push(line(c,c.k,false,true))});
+    });
+    out.push(line(A.tot,'TOTAL',true,false));
+    return out;
+  }
+  function sheetsB(A,suffix){
+    var o={widths:[34,40,10,18,14,18],heights:{1:32},freeze:{y:1}};
+    return [{name:'Terminal-Brazalete'+(suffix||''),rows:sheetB(A,'T'),opts:o},{name:'Brazalete-Terminal'+(suffix||''),rows:sheetB(A,'S'),opts:o}];
+  }
+  $('bdl').onclick=async function(){
+    var msg=$('bdlmsg');if(!BAGG)return;
+    msg.className='msg';msg.textContent='Preparando archivo...';
+    try{
+      await saveFile('Venta_por_terminal_y_brazalete.xlsx',XL.writeBook(sheetsB(BAGG)));
+      msg.className='msg ok';msg.textContent='Archivo guardado.';
+    }catch(e){
+      msg.className='msg bad';
+      msg.textContent=(e&&e.code==='declined')?'Descarga cancelada.':'No se pudo guardar el archivo'+(e&&e.message?': '+e.message:'.');
+    }
+  };
+
   function build(user){
     var e=D.byUser.get(user), cells=new Map(), prodTot=new Map(), termTot=new Map(), tips=new Map(), noTerm=0;
     e.rows.forEach(function(r){
@@ -529,6 +740,9 @@ var XL=(function(){
     h+='<tr class="total"><td>TOTAL</td><td>'+money.format(RES.total)+'</td><td>'+money2.format(RES.tip)+'</td><td>'+money2.format(RES.grand)+'</td></tr></tbody>';
     $('tbl').innerHTML=h;
     $('cut').textContent='La vista previa resume cada terminal; el Excel descargado incluye las '+RES.prods.length+' columnas de producto.'+(RES.noTerm?' Aviso: '+RES.noTerm+' lineas no tienen terminal y quedaron en la fila "SIN TERMINAL".':'');
+    var u=RES.user;
+    RES.bagg=D.seller.col==null?null:aggregate(function(user){return user===u});
+    $('tblB').innerHTML=RES.bagg?tableB(RES.bagg,'T',''):'<tbody><tr><td style="text-align:left">Elige la columna del brazalete en el paso 5 para ver este desglose.</td></tr></tbody>';
     $('s3').hidden=false;$('s3').removeAttribute('aria-disabled');
     $('s3').scrollIntoView({behavior:'smooth',block:'start'});
   };
@@ -541,7 +755,9 @@ var XL=(function(){
     R.rows.forEach(function(r){out.push([r.t].concat(r.v.concat([r.total,r.tip,r.grand]).map(function(v,i){return cell(v,i+2,false)})))});
     out.push([{v:'TOTAL',s:{b:1,fill:'FFDDEBF7'}}].concat(R.sums.concat([R.total,R.tip,R.grand]).map(function(v,i){return cell(v,i+2,true)})));
     var widths=[20];for(var c=2;c<=nc;c++)widths.push(c===nc?17:(c>=nc-2?13:15));
-    return XL.write('Venta por terminal ($)',out,{widths:widths,heights:{1:45},freeze:{x:1,y:1}});
+    var book=[{name:'Venta por terminal ($)',rows:out,opts:{widths:widths,heights:{1:45},freeze:{x:1,y:1}}}];
+    if(R.bagg)book=book.concat(sheetsB(R.bagg));
+    return XL.writeBook(book);
   }
 
   function searchSerial(){
@@ -580,6 +796,10 @@ var XL=(function(){
     html+='<tr><td>Propinas</td><td>'+money2.format(r2(tip))+'</td></tr>';
     html+='<tr class="total"><td>TOTAL + PROPINA</td><td>'+money2.format(r2(total+tip))+'</td></tr></tbody>';
     $('serialTbl').innerHTML=html;
+    if(D.seller.col!=null){
+      var A=aggregate(function(user,r,t){return String(t).trim().toLocaleLowerCase('es-MX')===query});
+      $('serialTblB').innerHTML=tableB(A,'T','');$('serialTblB').parentNode.hidden=false;
+    }else{$('serialTblB').innerHTML='';$('serialTblB').parentNode.hidden=true}
     status.className='msg ok';status.textContent='Serie encontrada. Se muestran '+rows.length+' productos.';
     $('serialResult').hidden=false;
   }
