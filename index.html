@@ -69,18 +69,22 @@ tr.tip td:first-child{color:var(--mustard);font-weight:500}
 #ztbl input.zname{flex:none;width:auto;min-width:6ch;font:inherit;font-weight:600;background:transparent;color:inherit;border:0;border-bottom:1px dashed var(--muted);border-radius:0;padding:2px 0}
 #ztbl input.zname:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .zmeta{font-weight:400;color:var(--muted)}
-.seg{display:flex;border:1px solid var(--accent);border-radius:4px;overflow:hidden;flex:none}
-.seg button{border:0;border-radius:0;background:transparent;color:var(--accent);padding:8px 14px}
-.seg button.on{background:var(--accent);color:var(--accent-fg)}
 tr.sub td:first-child{padding-left:28px}
 td.pvs{font-family:var(--sans);font-size:12px;color:var(--muted);text-align:left;max-width:260px;overflow:hidden;text-overflow:ellipsis}
-tr.zone td.pvs{color:var(--muted);font-weight:400}
+td.pvs{white-space:normal}
+.rtitle{margin:-8px 0 0;font-size:22px;font-weight:600;line-height:1.2;overflow-wrap:anywhere}
+#rtables{display:flex;flex-direction:column;gap:10px}
+#rtables h3{margin:6px 0 0;font-size:14px;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chip{background:var(--panel);color:var(--fg);border:1px solid var(--line);padding:6px 12px;font-weight:400}
+.chip:hover{border-color:var(--accent)}
+.chip small{color:var(--muted);margin-left:4px}
 </style>
 
 <main>
   <header>
     <h1>Venta por terminal con propinas</h1>
-    <p class="lead">Carga el Excel de Registros generales, elige el punto de venta y descarga el Excel con la venta de cada terminal por producto. El archivo se procesa en tu navegador y no se sube a ningun servidor.</p>
+    <p class="lead">Carga el Excel de Registros generales y busca lo que necesites: un punto de venta, la serie de una terminal, un brazalete o una zona. El Excel se arma segun lo que buscaste. El archivo se procesa en tu navegador y no se sube a ningun servidor.</p>
   </header>
 
   <section class="step" id="s1">
@@ -92,74 +96,27 @@ tr.zone td.pvs{color:var(--muted);font-weight:400}
     <div id="status"></div>
   </section>
 
-  <section class="step" id="sz" hidden>
-    <h2>Zonas</h2>
-    <div class="row"><button id="zbtn" class="ghost" aria-expanded="false" aria-controls="zpanel">Ver zonas y ventas por punto de venta</button></div>
-    <div id="zpanel" hidden>
-      <div class="stats" id="zstats"></div>
-      <div class="scroll" style="max-height:520px"><table id="ztbl"></table></div>
-      <div class="row"><button id="zdl">Descargar Excel de zonas</button><span class="msg" id="zdlmsg" role="status"></span></div>
-      <p class="note">Los puntos de venta en amarillo mostaza tienen propinas. Haz clic en un punto de venta para generar su resultado abajo. Haz clic en el nombre de una zona para cambiarlo; el cambio se recordara en este navegador.</p>
-    </div>
-  </section>
-
   <section class="step" id="s2" aria-disabled="true">
-    <h2>2. Punto de venta</h2>
+    <h2>2. Buscar</h2>
     <div class="row">
-      <select id="user" aria-label="Punto de venta"></select>
-      <button id="go" disabled>Generar</button>
+      <input id="q" type="text" list="qlist" autocomplete="off" placeholder="Punto de venta, serie de terminal, brazalete o zona" aria-label="Buscar">
+      <button id="qgo" disabled>Buscar</button>
+      <button id="qall" class="ghost" disabled>Ver todo</button>
     </div>
-    <p class="note">La lista muestra los puntos de venta del archivo con su venta total y en amarillo los puntos de venta con propinas.</p>
+    <datalist id="qlist"></datalist>
+    <div id="qmsg" class="msg" role="status" aria-live="polite"></div>
   </section>
 
-  <section class="step" id="s3" aria-disabled="true" hidden>
-    <h2>3. Resultado</h2>
-    <div class="stats" id="stats"></div>
-    <div class="scroll"><table id="tbl"></table></div>
+  <section class="step" id="s3" hidden>
+    <h2 id="rkind"></h2>
+    <p class="rtitle" id="rtitle"></p>
+    <div class="stats" id="rstats"></div>
+    <div id="rtables"></div>
     <div class="row">
-      <button id="dl">Descargar Excel</button>
-      <span class="msg" id="dlmsg" role="status"></span>
+      <button id="rdl">Descargar Excel</button>
+      <span class="msg" id="rdlmsg" role="status"></span>
     </div>
-    <p class="note" id="cut"></p>
-    <h2 style="margin-top:6px">Por brazalete (vendedor) en este punto de venta</h2>
-    <div class="scroll"><table id="tblB"></table></div>
-  </section>
-
-  <section class="step" id="s4" aria-disabled="true">
-    <h2>4. Buscar terminal por serie</h2>
-    <div class="row">
-      <input id="serialSearch" type="text" placeholder="Escribe o pega la serie de la terminal" aria-label="Serie de terminal">
-      <button id="serialGo" disabled>Buscar serie</button>
-    </div>
-    <p class="note">Busca una serie en todos los puntos de venta del archivo cargado. Se mostrará el PV, la zona y el importe de cada producto registrado en esa terminal.</p>
-    <div id="serialStatus" class="msg" role="status" aria-live="polite"></div>
-    <div id="serialResult" hidden>
-      <div class="stats" id="serialStats"></div>
-      <div class="scroll"><table id="serialTbl"></table></div>
-      <div class="scroll"><table id="serialTblB"></table></div>
-    </div>
-  </section>
-
-  <section class="step" id="s5" aria-disabled="true">
-    <h2>5. Venta por terminal y brazalete (vendedor)</h2>
-    <div class="row">
-      <select id="bcol" aria-label="Columna del brazalete"></select>
-      <button id="bcolGo" class="ghost">Usar esta columna</button>
-    </div>
-    <p class="msg" id="bmsg" role="status" aria-live="polite"></p>
-    <div id="bbody" hidden>
-      <div class="row">
-        <div class="seg" role="group" aria-label="Agrupar">
-          <button id="bmT" class="on" aria-pressed="true">Terminal &rarr; brazaletes</button>
-          <button id="bmS" aria-pressed="false">Brazalete &rarr; terminales</button>
-        </div>
-        <input id="bq" type="text" placeholder="Filtrar por terminal, brazalete o PV" aria-label="Filtrar">
-      </div>
-      <div class="stats" id="bstats"></div>
-      <div class="scroll" style="max-height:560px"><table id="btbl"></table></div>
-      <div class="row"><button id="bdl">Descargar Excel por brazalete</button><span class="msg" id="bdlmsg" role="status"></span></div>
-      <p class="note">Cada venta se asigna al brazalete de su orden. Tickets = ordenes distintas. Las lineas sin brazalete quedan en "SIN BRAZALETE". El Excel trae dos hojas: terminal &rarr; brazalete y brazalete &rarr; terminal.</p>
-    </div>
+    <p class="note" id="rnote"></p>
   </section>
 </main>
 
@@ -404,15 +361,27 @@ var XL=(function(){
 (function(){
   var $=function(i){return document.getElementById(i)};
   var PS_SHEET='DATA-PRODUCT-POINT-SALE', PAY_SHEET='DATA-PRODUCT-PAYMENT';
-  var D=null, RES=null;
+  var NOT='SIN TERMINAL', NOB='SIN BRAZALETE';
+  var KIND={pv:'Punto de venta',serie:'Terminal',brz:'Brazalete',zona:'Zona'};
+  var D=null, IDX=[], CUR=null;
   var money=new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN',maximumFractionDigits:0});
   var money2=new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2});
   var r2=function(n){return Math.round(n*100)/100};
+  var low=function(x){return String(x).trim().toLocaleLowerCase('es-MX')};
+  var nf=function(n){return n.toLocaleString('es-MX')};
+  function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  function slug(s){return String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'')||'resultado'}
   function setStatus(html,cls,busy){
     $('status').innerHTML=(busy?'<div class="bar"><i></i></div>':'')+(html?'<p class="msg '+(cls||'')+'">'+html+'</p>':'');
   }
-  function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  function tick(){return new Promise(function(r){setTimeout(r,30)})}
+  function progress(label){
+    var last=0;
+    return function(n,fr){var t=Date.now();if(t-last<300&&fr<1)return;last=t;
+      setStatus(label+': '+Math.round(fr*100)+'% ('+nf(n)+' filas)','',true)};
+  }
 
+  /* ---------- Archivo ---------- */
   var drop=$('drop'), fin=$('file');
   drop.onclick=function(){fin.click()};
   drop.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();fin.click()}};
@@ -421,16 +390,22 @@ var XL=(function(){
   drop.addEventListener('drop',function(e){var f=e.dataTransfer&&e.dataTransfer.files[0];if(f)load(f)});
   fin.onchange=function(){if(fin.files[0])load(fin.files[0])};
 
-  function idx(h,name){var i=h.indexOf(name);if(i<0)throw new Error('Falta la columna "'+name+'".');return i}
-
-  function tick(){return new Promise(function(r){setTimeout(r,30)})}
-  function progress(label){
-    var last=0;
-    return function(n,fr){var t=Date.now();if(t-last<300&&fr<1)return;last=t;
-      setStatus(label+': '+Math.round(fr*100)+'% ('+n.toLocaleString('es-MX')+' filas)','',true)};
+  function normH(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'')}
+  function findSeller(h){
+    var key='(vendedor|seller|brazalete|bracelet|wristband|pulsera|cajero|cashier|employee|empleado)';
+    var pats=[new RegExp('^'+key+'id$'),new RegExp('^id'+key+'$'),new RegExp(key+'.*id|id.*'+key),new RegExp(key)];
+    for(var p=0;p<pats.length;p++)for(var i=0;i<h.length;i++){
+      var n=normH(h[i]);if(!n||!pats[p].test(n))continue;
+      if(p<3&&/name|nombre/.test(n))continue;
+      return h[i];
+    }
+    return null;
   }
+
   async function load(f){
-    D=null;RES=null;$('s5').setAttribute('aria-disabled','true');$('bbody').hidden=true;$('bmsg').textContent='';$('bcol').innerHTML='';$('s2').setAttribute('aria-disabled','true');$('go').disabled=true;$('s3').hidden=true;$('s4').setAttribute('aria-disabled','true');$('serialGo').disabled=true;$('serialSearch').value='';$('serialStatus').textContent='';$('serialResult').hidden=true;$('sz').hidden=true;$('zpanel').hidden=true;$('zbtn').setAttribute('aria-expanded','false');$('zbtn').textContent='Ver zonas y ventas por punto de venta';
+    D=null;CUR=null;IDX=[];
+    $('s2').setAttribute('aria-disabled','true');$('qgo').disabled=true;$('qall').disabled=true;
+    $('q').value='';$('qmsg').textContent='';$('qlist').innerHTML='';$('s3').hidden=true;
     setStatus('Leyendo '+esc(f.name)+' ('+(f.size/1048576).toFixed(1)+' MB). Puede tardar un par de minutos; no cierres la pestana.','',true);
     await tick();
     try{
@@ -455,365 +430,266 @@ var XL=(function(){
         var s=v.length>6&&v[6]!=null&&String(v[6]).trim()!==''?String(v[6]).trim():null;
         e.rows.push([v[0],String(v[2]).trim(),m,tp,s]);e.total+=m;e.tip+=tp;n++;
       },progress('Leyendo ventas'));
-      D={byUser:byUser,term:term,name:f.name,info:info,heads:{},seller:{col:sc,sheet:sc==null?null:scSheet,map:sellerMap}};
-      D.heads[PS_SHEET]=hPs;D.heads[PAY_SHEET]=hPay;
-      setupSellerUI();
-      $('s4').removeAttribute('aria-disabled');$('serialGo').disabled=false;
-      var names=Array.from(byUser.keys()).sort();
-      $('user').innerHTML=names.map(function(u){return '<option value="'+esc(u)+'"'+(byUser.get(u).tip>0?' class="tip"':'')+'>'+esc(u)+' - '+money.format(byUser.get(u).total)+'</option>'}).join('');
-      var pre=names.indexOf('BARRA 5 STAGE 2 ALCOHOL');if(pre>=0)$('user').selectedIndex=pre;
-      $('s2').removeAttribute('aria-disabled');$('go').disabled=false;renderZones();$('sz').hidden=false;
-      setStatus('<span class="file-ok"><span class="name">'+esc(f.name)+'</span></span><br>'+n.toLocaleString('es-MX')+' lineas de venta, '+names.length+' puntos de venta.','ok');
+      D={byUser:byUser,term:term,seller:{col:sc,map:sellerMap}};
+      buildIndex();
+      $('s2').removeAttribute('aria-disabled');$('qgo').disabled=false;$('qall').disabled=false;
+      var nb=IDX.filter(function(x){return x.k==='brz'}).length;
+      setStatus('<span class="file-ok"><span class="name">'+esc(f.name)+'</span></span><br>'+nf(n)+' lineas de venta, '+byUser.size+' puntos de venta, '
+        +IDX.filter(function(x){return x.k==='serie'}).length+' terminales'+(sc!=null?', '+nb+' brazaletes (columna "'+esc(sc)+'").':'. No encontre una columna de brazalete/vendedor en el archivo.'),'ok');
+      open('all');
     }catch(err){
       setStatus(esc(err&&err.message||err)+' Si el archivo es muy grande, cierra otras pestanas y vuelve a intentar.','bad');
     }
   }
 
+  /* ---------- Zonas (nombres editables, se recuerdan en este navegador) ---------- */
   var DEF={'95':'GENERAL','97':'MOVILIDAD','98':'ALIMENTOS VIP','99':'VIP','100':'FOOD TRUCKS','101':'MERCH'}, ZN={};
   try{var sv=JSON.parse(localStorage.getItem('venta_zonas')||'{}');for(var kz in sv)if(typeof sv[kz]==='string')ZN[kz]=sv[kz]}catch(e){}
   function zname(id){return ZN[id]||DEF[id]||('Zona '+id)}
-  var ZD=null;
-  function zoneCell(g){
-    var n=g.users.length+' pv';
-    if(g.id==='')return 'Sin zona - '+n;
-    var nm=zname(g.id);
-    return '<input type="text" class="zname" data-z="'+esc(g.id)+'" value="'+esc(nm)+'" size="'+Math.max(6,nm.length+1)+'" aria-label="Nombre de la zona '+esc(g.id)+'"> <span class="zmeta">- '+n+'</span>';
+  function zid(e){return e.zone==null||e.zone===''?'':String(e.zone)}
+  function zlabel(id){return id===''?'Sin zona':zname(id)}
+
+  /* ---------- Datos ---------- */
+  function sellerOf(r){var s=r[4];if(s==null)s=D.seller.map.get(r[0]);return s==null||s===''?null:String(s)}
+  function each(filter,fn){
+    D.byUser.forEach(function(e,u){
+      for(var i=0;i<e.rows.length;i++){
+        var r=e.rows[i],t=D.term.get(r[0])||NOT,s=sellerOf(r)||NOB;
+        if(filter(u,e,r,t,s))fn(u,e,r,t,s);
+      }
+    });
   }
-  $('ztbl').addEventListener('change',function(e){
-    var t=e.target;if(!t.classList||!t.classList.contains('zname'))return;
-    var v=t.value.trim(),id=t.dataset.z;
-    if(v&&v!==(DEF[id]||('Zona '+id)))ZN[id]=v;else delete ZN[id];
-    try{localStorage.setItem('venta_zonas',JSON.stringify(ZN))}catch(err){}
-    renderZones();
-  });
-  function renderZones(){
+  function node(k){return {k:k,total:0,tip:0,orders:new Set(),pvs:new Set(),zones:new Set()}}
+  function bump(g,u,e,r){g.total+=r[2];g.tip+=r[3];g.orders.add(r[0]);g.pvs.add(u);g.zones.add(zlabel(zid(e)))}
+  /* group(filtro, clave) -> {list, tot} */
+  function group(filter,keyFn){
+    var m=new Map(),tot=node('TOTAL');
+    each(filter,function(u,e,r,t,s){
+      var k=keyFn(u,e,r,t,s),g=m.get(k);if(!g){g=node(k);m.set(k,g)}
+      bump(g,u,e,r);bump(tot,u,e,r);
+    });
+    return {list:Array.from(m.values()).sort(function(a,b){return b.total-a.total}),tot:tot};
+  }
+  function buildIndex(){
+    var se=new Set(),bz=new Set(),zo=new Set();
+    D.byUser.forEach(function(e){
+      zo.add(zid(e));
+      e.rows.forEach(function(r){var t=D.term.get(r[0]);if(t)se.add(t);var s=sellerOf(r);if(s)bz.add(s)});
+    });
+    IDX=[];
+    var add=function(k,v,label){IDX.push({k:k,v:v,label:label,l:low(label)})};
+    D.byUser.forEach(function(e,u){add('pv',u,u)});
+    se.forEach(function(t){add('serie',t,t)});
+    bz.forEach(function(s){add('brz',s,s)});
+    zo.forEach(function(z){add('zona',z,zlabel(z))});
+    IDX.sort(function(a,b){return a.label.localeCompare(b.label,'es')});
+    $('qlist').innerHTML=IDX.map(function(x){return '<option value="'+esc(x.label)+'">'+KIND[x.k]+'</option>'}).join('');
+  }
+
+  /* ---------- Tablas y hojas de Excel ---------- */
+  var HS={b:1,color:'FFFFFFFF',fill:'FF1F4E78',h:'center',v:'center',wrap:1};
+  var HL={b:1,color:'FFFFFFFF',fill:'FF1F4E78',h:'left',v:'center',wrap:1};
+  var BOLD={b:1,fill:'FFDDEBF7'};
+  function statsHtml(a){return a.map(function(x){return '<div><span>'+x[0]+'</span><strong>'+esc(x[1])+'</strong></div>'}).join('')}
+  function list(set){return Array.from(set).sort().join(', ')}
+  function rowAttr(kind,v){return kind&&v!==NOT&&v!==NOB?' class="usr" tabindex="0" data-k="'+kind+'" data-v="'+esc(v)+'"':''}
+  /* tabla con: nombre | [PV] | Tickets | Venta | Propinas | Total */
+  function gTable(first,G,o){
+    o=o||{};
+    var h='<thead><tr><th>'+first+'</th>'+(o.pv?'<th style="text-align:left">Punto de venta</th>':'')+'<th>Tickets</th><th>Venta sin propina</th><th>Propinas</th><th>Total + propina</th></tr></thead><tbody>';
+    G.list.forEach(function(g){
+      h+='<tr'+rowAttr(o.kind,g.k)+'><td>'+esc(g.k)+'</td>'+(o.pv?'<td class="pvs">'+esc(list(g.pvs))+'</td>':'')+'<td>'+nf(g.orders.size)+'</td><td>'+money2.format(r2(g.total))+'</td><td>'+money2.format(r2(g.tip))+'</td><td>'+money2.format(r2(g.total+g.tip))+'</td></tr>';
+    });
+    var t=G.tot;
+    h+='<tr class="total"><td>TOTAL</td>'+(o.pv?'<td></td>':'')+'<td>'+nf(t.orders.size)+'</td><td>'+money2.format(r2(t.total))+'</td><td>'+money2.format(r2(t.tip))+'</td><td>'+money2.format(r2(t.total+t.tip))+'</td></tr></tbody>';
+    return h;
+  }
+  function gSheet(name,first,G,o){
+    o=o||{};
+    var head=[{v:first,s:HL}].concat(o.pv?[{v:'Punto de venta',s:HL}]:[],[{v:'Tickets',s:HS},{v:'Venta sin propina',s:HS},{v:'Propinas',s:HS},{v:'Total + propina',s:HS}]);
+    var out=[head];
+    function line(g,label,b){
+      var st=function(x){var s={};if(b){s.b=1;s.fill=BOLD.fill}for(var k in x)s[k]=x[k];return s};
+      return [{v:label,s:st({})}].concat(o.pv?[{v:list(g.pvs),s:st({})}]:[],[{v:g.orders.size,s:st({})},{v:r2(g.total),s:st({fmt:'P'})},{v:r2(g.tip),s:st({fmt:'P'})},{v:r2(g.total+g.tip),s:st({fmt:'P'})}]);
+    }
+    G.list.forEach(function(g){out.push(line(g,g.k,false))});
+    out.push(line(G.tot,'TOTAL',true));
+    return {name:name,rows:out,opts:{widths:[30].concat(o.pv?[40]:[],[10,18,14,18]),heights:{1:32},freeze:{y:1}}};
+  }
+  function totStats(t){return [['Tickets',nf(t.orders.size)],['Venta sin propina',money2.format(r2(t.total))],['Propinas',money2.format(r2(t.tip))],['Total + propina',money2.format(r2(t.total+t.tip))]]}
+
+  /* ---------- Vistas ---------- */
+  function viewZones(only){
     var zones=new Map();
     D.byUser.forEach(function(e,u){
-      var z=e.zone==null?'':String(e.zone), g=zones.get(z);
-      if(!g){g={id:z,users:[],total:0,tip:0};zones.set(z,g)}
+      var z=zid(e);if(only!=null&&z!==only)return;
+      var g=zones.get(z);if(!g){g={id:z,users:[],total:0,tip:0};zones.set(z,g)}
       g.users.push({u:u,total:e.total,tip:e.tip});g.total+=e.total;g.tip+=e.tip;
     });
-    var list=Array.from(zones.values()).sort(function(a,b){return b.total-a.total});
+    var L=Array.from(zones.values()).sort(function(a,b){return b.total-a.total});
     var gt=0,gp=0,nu=0,h='<thead><tr><th>Zona / punto de venta</th><th>Venta sin propina</th><th>Propinas</th><th>Venta total (con propina)</th></tr></thead><tbody>';
-    list.forEach(function(g){
+    L.forEach(function(g){
       g.users.sort(function(a,b){return b.total-a.total});
-      h+='<tr class="zone"><td>'+zoneCell(g)+'</td><td>'+money.format(g.total)+'</td><td>'+money2.format(g.tip)+'</td><td>'+money2.format(g.total+g.tip)+'</td></tr>';
+      var nm=g.id===''?'Sin zona':'<input type="text" class="zname" data-z="'+esc(g.id)+'" value="'+esc(zname(g.id))+'" size="'+Math.max(6,zname(g.id).length+1)+'" aria-label="Nombre de la zona '+esc(g.id)+'">';
+      h+='<tr class="zone"><td>'+nm+' <span class="zmeta">- '+g.users.length+' pv</span></td><td>'+money.format(g.total)+'</td><td>'+money2.format(g.tip)+'</td><td>'+money2.format(g.total+g.tip)+'</td></tr>';
       g.users.forEach(function(x){
-        h+='<tr class="usr'+(x.tip>0?' tip':'')+'" data-u="'+esc(x.u)+'" tabindex="0"><td>'+esc(x.u)+'</td><td>'+money.format(x.total)+'</td><td>'+money2.format(x.tip)+'</td><td>'+money2.format(x.total+x.tip)+'</td></tr>';
+        h+='<tr class="usr'+(x.tip>0?' tip':'')+'" tabindex="0" data-k="pv" data-v="'+esc(x.u)+'"><td>'+esc(x.u)+'</td><td>'+money.format(x.total)+'</td><td>'+money2.format(x.tip)+'</td><td>'+money2.format(x.total+x.tip)+'</td></tr>';
       });
       gt+=g.total;gp+=g.tip;nu+=g.users.length;
     });
     h+='<tr class="total"><td>TOTAL - '+nu+' pv</td><td>'+money.format(gt)+'</td><td>'+money2.format(gp)+'</td><td>'+money2.format(gt+gp)+'</td></tr></tbody>';
-    ZD={list:list,gt:gt,gp:gp,nu:nu};
-    $('ztbl').innerHTML=h;
-    $('zstats').innerHTML=[['Zonas',list.length],['PV',nu],['Venta sin propina',money.format(gt)],['Propinas',money2.format(gp)],['Venta total',money2.format(r2(gt+gp))]]
-      .map(function(x){return '<div><span>'+x[0]+'</span><strong>'+x[1]+'</strong></div>'}).join('');
-  }
-  $('zbtn').onclick=function(){
-    var p=$('zpanel'),open=p.hidden;p.hidden=!open;
-    this.setAttribute('aria-expanded',String(open));
-    this.textContent=open?'Ocultar zonas':'Ver zonas y ventas por punto de venta';
-  };
-  async function saveFile(name,buf){
-    var dls=null;
-    try{dls=(window.claude&&window.claude.use)?await window.claude.use('downloads'):null}catch(e){dls=null}
-    if(dls){
-      try{await dls.save({filename:name,data:new Blob([buf])});return}
-      catch(e){if(e&&e.code==='declined')throw e}
-    }
-    var blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
-    var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.style.display='none';
-    document.body.appendChild(a);a.click();
-    setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},5000);
-  }
-  function makeZonesXlsx(Z){
-    var HS={b:1,color:'FFFFFFFF',fill:'FF1F4E78',h:'center',v:'center',wrap:1};
-    var HL={b:1,color:'FFFFFFFF',fill:'FF1F4E78',h:'left',v:'center',wrap:1};
-    var out=[[{v:'Zona / punto de venta',s:HL},{v:'Venta sin propina',s:HS},{v:'Propinas',s:HS},{v:'Venta total (con propina)',s:HS}]];
-    function nums(a,b,c,bold){
-      var s1={fmt:'M'},s2={fmt:'P'},s3={fmt:'P'};
-      if(bold)[s1,s2,s3].forEach(function(s){s.b=1;s.fill='FFDDEBF7'});
-      return [{v:a,s:s1},{v:b,s:s2},{v:c,s:s3}];
-    }
-    Z.list.forEach(function(g){
-      var nm=g.id===''?'Sin zona':zname(g.id);
-      out.push([{v:nm+' - '+g.users.length+' pv',s:{b:1,fill:'FFDDEBF7'}}].concat(nums(r2(g.total),r2(g.tip),r2(g.total+g.tip),true)));
-      g.users.forEach(function(x){
-        var s={h:'left',indent:2};if(x.tip>0){s.b=1;s.color='FFA67A00'}
-        out.push([{v:x.u,s:s}].concat(nums(r2(x.total),r2(x.tip),r2(x.total+x.tip),false)));
+    function sheet(){
+      var out=[[{v:'Zona / punto de venta',s:HL},{v:'Venta sin propina',s:HS},{v:'Propinas',s:HS},{v:'Venta total (con propina)',s:HS}]];
+      var nums=function(a,b,c,bold){var s1={fmt:'M'},s2={fmt:'P'},s3={fmt:'P'};if(bold)[s1,s2,s3].forEach(function(s){s.b=1;s.fill=BOLD.fill});return [{v:a,s:s1},{v:b,s:s2},{v:c,s:s3}]};
+      L.forEach(function(g){
+        out.push([{v:zlabel(g.id)+' - '+g.users.length+' pv',s:BOLD}].concat(nums(r2(g.total),r2(g.tip),r2(g.total+g.tip),true)));
+        g.users.forEach(function(x){var s={h:'left',indent:2};if(x.tip>0){s.b=1;s.color='FFA67A00'}out.push([{v:x.u,s:s}].concat(nums(r2(x.total),r2(x.tip),r2(x.total+x.tip),false)))});
       });
-    });
-    out.push([{v:'TOTAL - '+Z.nu+' pv',s:{b:1,fill:'FFDDEBF7'}}].concat(nums(r2(Z.gt),r2(Z.gp),r2(Z.gt+Z.gp),true)));
-    return XL.write('Ventas por zona',out,{widths:[44,20,14,24],heights:{1:32},freeze:{y:1}});
-  }
-  $('zdl').onclick=async function(){
-    var msg=$('zdlmsg');if(!ZD)return;
-    msg.className='msg';msg.textContent='Preparando archivo...';
-    try{
-      var buf=await makeZonesXlsx(ZD);
-      await saveFile('Ventas_por_zona.xlsx',buf);
-      msg.className='msg ok';msg.textContent='Archivo guardado.';
-    }catch(e){
-      msg.className='msg bad';
-      msg.textContent=(e&&e.code==='declined')?'Descarga cancelada.':'No se pudo guardar el archivo'+(e&&e.message?': '+e.message:'.');
+      out.push([{v:'TOTAL - '+nu+' pv',s:BOLD}].concat(nums(r2(gt),r2(gp),r2(gt+gp),true)));
+      return [{name:'Ventas por zona',rows:out,opts:{widths:[44,20,14,24],heights:{1:32},freeze:{y:1}}}];
     }
-  };
-  function pick(tr){
-    if(!tr||!tr.dataset||!tr.dataset.u)return;
-    $('user').value=tr.dataset.u;
-    $('go').click();
+    return {
+      kind:only==null?'Resumen general':'Zona',title:only==null?'Todas las zonas':zlabel(only),
+      stats:(only==null?[['Zonas',L.length]]:[]).concat([['PV',nu],['Venta sin propina',money.format(gt)],['Propinas',money2.format(gp)],['Venta total',money2.format(r2(gt+gp))]]),
+      tables:[{h:'',html:h,tall:true}],
+      note:'Haz clic en un punto de venta para ver su detalle. Los puntos de venta en amarillo mostaza tienen propinas. Puedes cambiar el nombre de una zona escribiendo sobre el; se recuerda en este navegador.',
+      file:only==null?'Ventas_por_zona.xlsx':'Zona_'+slug(zlabel(only))+'.xlsx',book:sheet
+    };
   }
-  $('ztbl').addEventListener('click',function(e){pick(e.target.closest('tr.usr'))});
-  $('ztbl').addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){var tr=e.target.closest('tr.usr');if(tr){e.preventDefault();pick(tr)}}});
 
-  /* ---------- Brazaletes (vendedor) ---------- */
-  var NOB='SIN BRAZALETE', BMODE='T', BAGG=null;
-  function normH(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'')}
-  function findSeller(h){
-    var key='(vendedor|seller|brazalete|bracelet|wristband|pulsera|cajero|cashier|employee|empleado)';
-    var pats=[new RegExp('^'+key+'id$'),new RegExp('^id'+key+'$'),new RegExp(key+'.*id|id.*'+key),new RegExp(key)];
-    for(var p=0;p<pats.length;p++)for(var i=0;i<h.length;i++){
-      var n=normH(h[i]);if(!n||!pats[p].test(n))continue;
-      if(p<3&&/name|nombre/.test(n))continue;
-      return h[i];
-    }
-    return null;
-  }
-  function sellerOf(r){
-    var s=r[4];if(s==null)s=D.seller.map.get(r[0]);
-    return s==null||s===''?NOB:String(s);
-  }
-  function setupSellerUI(){
-    var opts='';
-    [PS_SHEET,PAY_SHEET].forEach(function(sh){
-      (D.heads[sh]||[]).forEach(function(h){if(!h.trim())return;
-        var v=sh+'\u0001'+h,sel=(D.seller.col===h&&D.seller.sheet===sh)?' selected':'';
-        opts+='<option value="'+esc(v)+'"'+sel+'>'+esc(h)+' ('+esc(sh)+')</option>'});
-    });
-    $('bcol').innerHTML=(D.seller.col==null?'<option value="" selected>Elige la columna del brazalete...</option>':'')+opts;
-    $('s5').removeAttribute('aria-disabled');
-    if(D.seller.col==null){
-      $('bmsg').className='msg bad';
-      $('bmsg').textContent='No encontre automaticamente una columna de brazalete/vendedor. Eligela en la lista y presiona "Usar esta columna".';
-      $('bbody').hidden=true;
-    }else{
-      $('bmsg').className='msg ok';
-      $('bmsg').textContent='Columna de brazalete: "'+D.seller.col+'" (hoja '+D.seller.sheet+').';
-      $('bbody').hidden=false;renderB();
-    }
-  }
-  $('bcolGo').onclick=async function(){
-    if(!D)return;
-    var v=$('bcol').value;if(!v){$('bmsg').className='msg bad';$('bmsg').textContent='Elige una columna.';return}
-    var k=v.indexOf('\u0001'),sh=v.slice(0,k),col=v.slice(k+1);
-    var btn=this;btn.disabled=true;
-    $('bmsg').className='msg';$('bmsg').textContent='Leyendo "'+col+'" de '+sh+'...';
-    try{
-      var map=new Map();
-      await XL.rows(D.info,sh,['OrderId',col],function(x){
-        if(x[0]!=null&&x[1]!=null&&String(x[1]).trim()!==''&&!map.has(x[0]))map.set(x[0],String(x[1]).trim());
-      },function(c,fr){$('bmsg').textContent='Leyendo "'+col+'" de '+sh+': '+Math.round(fr*100)+'%'});
-      D.byUser.forEach(function(e){e.rows.forEach(function(r){r[4]=null})});
-      D.seller={col:col,sheet:sh,map:map};
-      setupSellerUI();
-      if(RES&&!$('s3').hidden)$('go').click();
-    }catch(err){$('bmsg').className='msg bad';$('bmsg').textContent=err&&err.message||String(err)}
-    btn.disabled=false;
-  };
-  function node(k){return {k:k,total:0,tip:0,orders:new Set(),pvs:new Set(),ch:new Map()}}
-  function bump(g,user,r){g.total+=r[2];g.tip+=r[3];g.orders.add(r[0]);g.pvs.add(user)}
-  /* aggregate(filtro(user,row,terminal)) -> {T: terminal->brazaletes, S: brazalete->terminales, tot} */
-  function aggregate(filter){
-    var T=new Map(),S=new Map(),tot=node('TOTAL');
-    D.byUser.forEach(function(e,user){
-      e.rows.forEach(function(r){
-        var t=D.term.get(r[0])||'SIN TERMINAL';
-        if(filter&&!filter(user,r,t))return;
-        var s=sellerOf(r);
-        [[T,t,s],[S,s,t]].forEach(function(x){
-          var g=x[0].get(x[1]);if(!g){g=node(x[1]);x[0].set(x[1],g)}
-          bump(g,user,r);
-          var c=g.ch.get(x[2]);if(!c){c=node(x[2]);g.ch.set(x[2],c)}
-          bump(c,user,r);
-        });
-        bump(tot,user,r);
-      });
-    });
-    return {T:T,S:S,tot:tot};
-  }
-  function sorted(m){return Array.from(m.values()).sort(function(a,b){return b.total-a.total})}
-  function pvTxt(set){var a=Array.from(set).sort();return a.length<=2?a.join(', '):a.slice(0,2).join(', ')+' +'+(a.length-2)}
-  function tableB(A,mode,q){
-    var M=mode==='S'?A.S:A.T, childLbl=mode==='S'?'terminales':'brazaletes';
-    q=(q||'').trim().toLocaleLowerCase('es-MX');
-    var has=function(g){return !q||g.k.toLocaleLowerCase('es-MX').indexOf(q)>=0||Array.from(g.pvs).some(function(p){return p.toLocaleLowerCase('es-MX').indexOf(q)>=0})};
-    var h='<thead><tr><th>'+(mode==='S'?'Brazalete / terminal':'Terminal / brazalete')+'</th><th style="text-align:left">PV</th><th>Tickets</th><th>Venta sin propina</th><th>Propinas</th><th>Total + propina</th></tr></thead><tbody>';
-    var shown=0;
-    sorted(M).forEach(function(g){
-      var kids=sorted(g.ch),gm=has(g),vis=gm?kids:kids.filter(has);
-      if(!vis.length)return;shown++;
-      h+='<tr class="zone"><td>'+esc(g.k)+' <span class="zmeta">- '+g.ch.size+' '+childLbl+'</span></td><td class="pvs" title="'+esc(Array.from(g.pvs).sort().join(', '))+'">'+esc(pvTxt(g.pvs))+'</td><td>'+g.orders.size.toLocaleString('es-MX')+'</td><td>'+money2.format(r2(g.total))+'</td><td>'+money2.format(r2(g.tip))+'</td><td>'+money2.format(r2(g.total+g.tip))+'</td></tr>';
-      vis.forEach(function(c){
-        h+='<tr class="sub"><td>'+esc(c.k)+'</td><td class="pvs" title="'+esc(Array.from(c.pvs).sort().join(', '))+'">'+esc(pvTxt(c.pvs))+'</td><td>'+c.orders.size.toLocaleString('es-MX')+'</td><td>'+money2.format(r2(c.total))+'</td><td>'+money2.format(r2(c.tip))+'</td><td>'+money2.format(r2(c.total+c.tip))+'</td></tr>';
-      });
-    });
-    if(!shown)h+='<tr><td colspan="6" style="text-align:left">Sin resultados.</td></tr>';
-    var t=A.tot;
-    h+='<tr class="total"><td>TOTAL</td><td></td><td>'+t.orders.size.toLocaleString('es-MX')+'</td><td>'+money2.format(r2(t.total))+'</td><td>'+money2.format(r2(t.tip))+'</td><td>'+money2.format(r2(t.total+t.tip))+'</td></tr></tbody>';
-    return h;
-  }
-  function renderB(){
-    if(!D||D.seller.col==null)return;
-    BAGG=aggregate(null);
-    var t=BAGG.tot,nob=BAGG.S.get(NOB);
-    $('bstats').innerHTML=[['Brazaletes',BAGG.S.size-(nob?1:0)],['Terminales',BAGG.T.size],['Tickets',t.orders.size.toLocaleString('es-MX')],['Venta sin propina',money2.format(r2(t.total))],['Propinas',money2.format(r2(t.tip))],['Total + propina',money2.format(r2(t.total+t.tip))]]
-      .concat(nob?[['Sin brazalete',money2.format(r2(nob.total+nob.tip))]]:[])
-      .map(function(x){return '<div><span>'+x[0]+'</span><strong>'+x[1]+'</strong></div>'}).join('');
-    drawB();
-  }
-  function drawB(){if(BAGG)$('btbl').innerHTML=tableB(BAGG,BMODE,$('bq').value)}
-  function setMode(m){BMODE=m;$('bmT').classList.toggle('on',m==='T');$('bmS').classList.toggle('on',m==='S');$('bmT').setAttribute('aria-pressed',String(m==='T'));$('bmS').setAttribute('aria-pressed',String(m==='S'));drawB()}
-  $('bmT').onclick=function(){setMode('T')};
-  $('bmS').onclick=function(){setMode('S')};
-  var bqT=null;$('bq').addEventListener('input',function(){clearTimeout(bqT);bqT=setTimeout(drawB,200)});
-  function sheetB(A,mode){
-    var HS={b:1,color:'FFFFFFFF',fill:'FF1F4E78',h:'center',v:'center',wrap:1},HL={b:1,color:'FFFFFFFF',fill:'FF1F4E78',h:'left',v:'center',wrap:1};
-    var out=[[{v:mode==='S'?'Brazalete / terminal':'Terminal / brazalete',s:HL},{v:'Puntos de venta',s:HL},{v:'Tickets',s:HS},{v:'Venta sin propina',s:HS},{v:'Propinas',s:HS},{v:'Total + propina',s:HS}]];
-    function line(g,label,bold,child){
-      var nb=bold?{b:1,fill:'FFDDEBF7'}:{};
-      var f=function(o){var s={};for(var k in nb)s[k]=nb[k];for(var k2 in o)s[k2]=o[k2];return s};
-      return [{v:label,s:child?{h:'left',indent:2}:f({})},{v:Array.from(g.pvs).sort().join(', '),s:f({})},{v:g.orders.size,s:f({})},{v:r2(g.total),s:f({fmt:'P'})},{v:r2(g.tip),s:f({fmt:'P'})},{v:r2(g.total+g.tip),s:f({fmt:'P'})}];
-    }
-    sorted(mode==='S'?A.S:A.T).forEach(function(g){
-      out.push(line(g,g.k+' - '+g.ch.size+(mode==='S'?' terminales':' brazaletes'),true,false));
-      sorted(g.ch).forEach(function(c){out.push(line(c,c.k,false,true))});
-    });
-    out.push(line(A.tot,'TOTAL',true,false));
-    return out;
-  }
-  function sheetsB(A,suffix){
-    var o={widths:[34,40,10,18,14,18],heights:{1:32},freeze:{y:1}};
-    return [{name:'Terminal-Brazalete'+(suffix||''),rows:sheetB(A,'T'),opts:o},{name:'Brazalete-Terminal'+(suffix||''),rows:sheetB(A,'S'),opts:o}];
-  }
-  $('bdl').onclick=async function(){
-    var msg=$('bdlmsg');if(!BAGG)return;
-    msg.className='msg';msg.textContent='Preparando archivo...';
-    try{
-      await saveFile('Venta_por_terminal_y_brazalete.xlsx',XL.writeBook(sheetsB(BAGG)));
-      msg.className='msg ok';msg.textContent='Archivo guardado.';
-    }catch(e){
-      msg.className='msg bad';
-      msg.textContent=(e&&e.code==='declined')?'Descarga cancelada.':'No se pudo guardar el archivo'+(e&&e.message?': '+e.message:'.');
-    }
-  };
-
-  function build(user){
-    var e=D.byUser.get(user), cells=new Map(), prodTot=new Map(), termTot=new Map(), tips=new Map(), noTerm=0;
+  function viewPV(user){
+    var e=D.byUser.get(user),cells=new Map(),prodTot=new Map(),termTot=new Map(),tips=new Map(),noTerm=0;
     e.rows.forEach(function(r){
-      var t=D.term.get(r[0]); if(!t){t='SIN TERMINAL';noTerm++}
-      var p=r[1];
-      var row=cells.get(t); if(!row){row=new Map();cells.set(t,row)}
-      row.set(p,(row.get(p)||0)+r[2]);
-      prodTot.set(p,(prodTot.get(p)||0)+r[2]);
+      var t=D.term.get(r[0]);if(!t){t=NOT;noTerm++}
+      var row=cells.get(t);if(!row){row=new Map();cells.set(t,row)}
+      row.set(r[1],(row.get(r[1])||0)+r[2]);
+      prodTot.set(r[1],(prodTot.get(r[1])||0)+r[2]);
       termTot.set(t,(termTot.get(t)||0)+r[2]);
       tips.set(t,(tips.get(t)||0)+r[3]);
     });
     var prods=Array.from(prodTot.keys()).sort(function(a,b){return prodTot.get(b)-prodTot.get(a)});
     var terms=Array.from(termTot.keys()).sort(function(a,b){return termTot.get(b)-termTot.get(a)});
-    var rows=terms.map(function(t){
-      var row=cells.get(t);
-      return {t:t,v:prods.map(function(p){return r2(row.get(p)||0)}),total:r2(termTot.get(t)),tip:r2(tips.get(t)),grand:r2(termTot.get(t)+tips.get(t))};
-    });
-    var sums=prods.map(function(p){return r2(prodTot.get(p))});
-    var tipSum=r2(rows.reduce(function(a,r){return a+r.tip},0));
-    return {user:user,prods:prods,rows:rows,sums:sums,total:r2(e.total),tip:tipSum,grand:r2(e.total+tipSum),noTerm:noTerm};
+    var rows=terms.map(function(t){var row=cells.get(t);return {t:t,v:prods.map(function(p){return r2(row.get(p)||0)}),total:r2(termTot.get(t)),tip:r2(tips.get(t)),grand:r2(termTot.get(t)+tips.get(t))}});
+    var sums=prods.map(function(p){return r2(prodTot.get(p))}),tip=r2(rows.reduce(function(a,r){return a+r.tip},0)),total=r2(e.total);
+    var h='<thead><tr><th>Serie de terminal</th><th>Venta sin propina</th><th>Propinas</th><th>Total + propina</th></tr></thead><tbody>';
+    rows.forEach(function(r){h+='<tr'+rowAttr('serie',r.t)+'><td>'+esc(r.t)+'</td><td>'+money2.format(r.total)+'</td><td>'+money2.format(r.tip)+'</td><td>'+money2.format(r.grand)+'</td></tr>'});
+    h+='<tr class="total"><td>TOTAL</td><td>'+money2.format(total)+'</td><td>'+money2.format(tip)+'</td><td>'+money2.format(r2(total+tip))+'</td></tr></tbody>';
+    var tables=[{h:'Terminales',html:h}];
+    var B=D.seller.col!=null?group(function(u){return u===user},function(u,e,r,t,s){return s}):null;
+    if(B)tables.push({h:'Brazaletes',html:gTable('Brazalete',B,{kind:'brz'})});
+    function sheet(){
+      var head=['Terminal'].concat(prods,['TOTAL','Propinas','Total + Propinas']).map(function(x){return {v:x,s:HS}});
+      var nc=head.length,out=[head];
+      function cell(v,c,last){var s={fmt:c>=nc-1?'P':'M'};if(c===nc-2||c===nc||last)s.b=1;if(last)s.fill=BOLD.fill;return {v:v,s:s}}
+      rows.forEach(function(r){out.push([r.t].concat(r.v.concat([r.total,r.tip,r.grand]).map(function(v,i){return cell(v,i+2,false)})))});
+      out.push([{v:'TOTAL',s:BOLD}].concat(sums.concat([total,tip,r2(total+tip)]).map(function(v,i){return cell(v,i+2,true)})));
+      var widths=[20];for(var c=2;c<=nc;c++)widths.push(c===nc?17:(c>=nc-2?13:15));
+      var book=[{name:'Venta por terminal ($)',rows:out,opts:{widths:widths,heights:{1:45},freeze:{x:1,y:1}}}];
+      if(B)book.push(gSheet('Brazaletes','Brazalete',B));
+      return book;
+    }
+    return {
+      kind:'Punto de venta',title:user,
+      stats:[['Zona',zlabel(zid(e))],['Terminales',rows.length],['Productos',prods.length],['Venta sin propina',money2.format(total)],['Propinas',money2.format(tip)],['Total + propina',money2.format(r2(total+tip))]],
+      tables:tables,
+      note:'El Excel incluye la venta de cada terminal en las '+prods.length+' columnas de producto'+(B?' y una hoja con los brazaletes':'')+'. Haz clic en una terminal o un brazalete para ver su detalle.'+(noTerm?' Aviso: '+noTerm+' lineas no tienen terminal y quedaron en "'+NOT+'".':''),
+      file:'Venta_por_terminal_con_propinas_'+slug(user)+'.xlsx',book:sheet
+    };
   }
 
-  $('go').onclick=function(){
+  function viewSerie(serie){
+    var f=function(u,e,r,t){return t===serie};
+    var P=group(f,function(u,e,r){return r[1]}),t=P.tot;
+    var B=D.seller.col!=null?group(f,function(u,e,r,t,s){return s}):null;
+    var tables=[{h:'Productos',html:gTable('Producto',P)}];
+    if(B)tables.push({h:'Brazaletes que vendieron en esta terminal',html:gTable('Brazalete',B,{kind:'brz'})});
+    return {
+      kind:'Terminal',title:serie,
+      stats:[['Punto de venta',list(t.pvs)],['Zona',list(t.zones)]].concat(totStats(t)),
+      tables:tables,note:B?'Haz clic en un brazalete para ver su detalle.':'',
+      file:'Terminal_'+slug(serie)+'.xlsx',
+      book:function(){var b=[gSheet('Productos','Producto',P)];if(B)b.push(gSheet('Brazaletes','Brazalete',B));return b}
+    };
+  }
+
+  function viewBrz(brz){
+    var f=function(u,e,r,t,s){return s===brz};
+    var T=group(f,function(u,e,r,t){return t}),P=group(f,function(u,e,r){return r[1]}),t=T.tot;
+    return {
+      kind:'Brazalete',title:brz,
+      stats:[['Punto de venta',list(t.pvs)],['Zona',list(t.zones)],['Terminales',T.list.length]].concat(totStats(t)),
+      tables:[{h:'Venta por terminal',html:gTable('Serie de terminal',T,{kind:'serie',pv:true})},{h:'Productos',html:gTable('Producto',P)}],
+      note:'Haz clic en una terminal para ver su detalle.',
+      file:'Brazalete_'+slug(brz)+'.xlsx',
+      book:function(){return [gSheet('Terminales','Serie de terminal',T,{pv:true}),gSheet('Productos','Producto',P)]}
+    };
+  }
+
+  function open(kind,v){
     if(!D)return;
-    RES=build($('user').value);
-    $('dlmsg').textContent='';$('dlmsg').className='msg';
-    $('stats').innerHTML=[['Terminales',RES.rows.length],['Productos',RES.prods.length],['Venta total',money2.format(RES.total)],['Propinas',money2.format(RES.tip)],['Total + propinas',money2.format(RES.grand)]]
-      .map(function(x){return '<div><span>'+x[0]+'</span><strong>'+x[1]+'</strong></div>'}).join('');
-    var h='<thead><tr><th>Terminal</th><th>Total</th><th>Propinas</th><th>Total + propinas</th></tr></thead><tbody>';
-    RES.rows.forEach(function(r){h+='<tr><td>'+esc(r.t)+'</td><td>'+money.format(r.total)+'</td><td>'+money2.format(r.tip)+'</td><td>'+money2.format(r.grand)+'</td></tr>'});
-    h+='<tr class="total"><td>TOTAL</td><td>'+money.format(RES.total)+'</td><td>'+money2.format(RES.tip)+'</td><td>'+money2.format(RES.grand)+'</td></tr></tbody>';
-    $('tbl').innerHTML=h;
-    $('cut').textContent='La vista previa resume cada terminal; el Excel descargado incluye las '+RES.prods.length+' columnas de producto.'+(RES.noTerm?' Aviso: '+RES.noTerm+' lineas no tienen terminal y quedaron en la fila "SIN TERMINAL".':'');
-    var u=RES.user;
-    RES.bagg=D.seller.col==null?null:aggregate(function(user){return user===u});
-    $('tblB').innerHTML=RES.bagg?tableB(RES.bagg,'T',''):'<tbody><tr><td style="text-align:left">Elige la columna del brazalete en el paso 5 para ver este desglose.</td></tr></tbody>';
-    $('s3').hidden=false;$('s3').removeAttribute('aria-disabled');
-    $('s3').scrollIntoView({behavior:'smooth',block:'start'});
-  };
-
-  function makeXlsx(R){
-    var HS={b:1,color:'FFFFFFFF',fill:'FF1F4E78',h:'center',v:'center',wrap:1};
-    var head=['Terminal'].concat(R.prods,['TOTAL','Propinas','Total + Propinas']).map(function(h){return {v:h,s:HS}});
-    var nc=head.length,out=[head];
-    function cell(v,c,last){var s={fmt:c>=nc-1?'P':'M'};if(c===nc-2||c===nc||last)s.b=1;if(last)s.fill='FFDDEBF7';return {v:v,s:s}}
-    R.rows.forEach(function(r){out.push([r.t].concat(r.v.concat([r.total,r.tip,r.grand]).map(function(v,i){return cell(v,i+2,false)})))});
-    out.push([{v:'TOTAL',s:{b:1,fill:'FFDDEBF7'}}].concat(R.sums.concat([R.total,R.tip,R.grand]).map(function(v,i){return cell(v,i+2,true)})));
-    var widths=[20];for(var c=2;c<=nc;c++)widths.push(c===nc?17:(c>=nc-2?13:15));
-    var book=[{name:'Venta por terminal ($)',rows:out,opts:{widths:widths,heights:{1:45},freeze:{x:1,y:1}}}];
-    if(R.bagg)book=book.concat(sheetsB(R.bagg));
-    return XL.writeBook(book);
+    var R=kind==='all'?viewZones(null):kind==='zona'?viewZones(v):kind==='pv'?viewPV(v):kind==='serie'?viewSerie(v):viewBrz(v);
+    R.reopen=function(){open(kind,v)};CUR=R;
+    if(kind!=='all')$('q').value=kind==='zona'?zlabel(v):v;
+    $('rkind').textContent=R.kind;$('rtitle').textContent=R.title;
+    $('rstats').innerHTML=statsHtml(R.stats);
+    $('rtables').innerHTML=R.tables.map(function(t){return (t.h?'<h3>'+esc(t.h)+'</h3>':'')+'<div class="scroll"'+(t.tall?' style="max-height:560px"':'')+'><table>'+t.html+'</table></div>'}).join('');
+    $('rnote').textContent=R.note||'';
+    $('rdl').textContent='Descargar Excel ('+R.kind.toLowerCase()+')';
+    $('rdlmsg').textContent='';$('rdlmsg').className='msg';
+    $('s3').hidden=false;
   }
 
-  function searchSerial(){
+  /* ---------- Busqueda ---------- */
+  function search(){
     if(!D)return;
-    var query=$('serialSearch').value.trim().toLocaleLowerCase('es-MX');
-    var status=$('serialStatus');
-    $('serialResult').hidden=true;
-    if(!query){status.className='msg bad';status.textContent='Escribe una serie para buscar.';return;}
-    var products=new Map(), pvs=new Map(), matched=new Set(), total=0, tip=0;
-    D.byUser.forEach(function(e,user){
-      e.rows.forEach(function(r){
-        var serial=D.term.get(r[0]);
-        if(!serial || String(serial).trim().toLocaleLowerCase('es-MX')!==query)return;
-        matched.add(String(serial));
-        var product=String(r[1]||'');
-        products.set(product,(products.get(product)||0)+(Number(r[2])||0));
-        total+=Number(r[2])||0;tip+=Number(r[3])||0;
-        var zone=e.zone==null||e.zone===''?'Sin zona':zname(String(e.zone));
-        var key=user+'|||'+zone;
-        if(!pvs.has(key))pvs.set(key,{user:user,zone:zone,total:0,tip:0});
-        var pv=pvs.get(key);pv.total+=Number(r[2])||0;pv.tip+=Number(r[3])||0;
-      });
-    });
-    if(!matched.size){status.className='msg bad';status.textContent='No encontré esa serie. Verifica que esté escrita igual que en el archivo.';return;}
-    var serial=Array.from(matched)[0], pvList=Array.from(pvs.values());
-    var zoneList=Array.from(new Set(pvList.map(function(x){return x.zone;})));
-    $('serialStats').innerHTML=[
-      ['Serie',serial],['PV',pvList.map(function(x){return x.user;}).join(', ')],
-      ['Zona',zoneList.join(', ')],['Venta de productos',money2.format(r2(total))],
-      ['Propinas',money2.format(r2(tip))],['Total + propinas',money2.format(r2(total+tip))]
-    ].map(function(x){return '<div><span>'+x[0]+'</span><strong>'+esc(x[1])+'</strong></div>'}).join('');
-    var rows=Array.from(products.entries()).sort(function(a,b){return b[1]-a[1];});
-    var html='<thead><tr><th>Producto</th><th>Importe</th></tr></thead><tbody>';
-    rows.forEach(function(x){html+='<tr><td>'+esc(x[0])+'</td><td>'+money2.format(r2(x[1]))+'</td></tr>';});
-    html+='<tr class="total"><td>TOTAL PRODUCTOS</td><td>'+money2.format(r2(total))+'</td></tr>';
-    html+='<tr><td>Propinas</td><td>'+money2.format(r2(tip))+'</td></tr>';
-    html+='<tr class="total"><td>TOTAL + PROPINA</td><td>'+money2.format(r2(total+tip))+'</td></tr></tbody>';
-    $('serialTbl').innerHTML=html;
-    if(D.seller.col!=null){
-      var A=aggregate(function(user,r,t){return String(t).trim().toLocaleLowerCase('es-MX')===query});
-      $('serialTblB').innerHTML=tableB(A,'T','');$('serialTblB').parentNode.hidden=false;
-    }else{$('serialTblB').innerHTML='';$('serialTblB').parentNode.hidden=true}
-    status.className='msg ok';status.textContent='Serie encontrada. Se muestran '+rows.length+' productos.';
-    $('serialResult').hidden=false;
+    var msg=$('qmsg'),q=low($('q').value);
+    msg.className='msg';msg.textContent='';
+    if(!q){open('all');return}
+    var hits=IDX.filter(function(x){return x.l===q});
+    if(!hits.length)hits=IDX.filter(function(x){return x.l.indexOf(q)>=0});
+    if(hits.length===1){open(hits[0].k,hits[0].v);return}
+    $('s3').hidden=true;
+    if(!hits.length){msg.className='msg bad';msg.textContent='No encontre "'+$('q').value.trim()+'" como punto de venta, terminal, brazalete ni zona.';return}
+    msg.innerHTML='Encontre '+hits.length+' coincidencias, elige una:<div class="chips">'+hits.slice(0,40).map(function(x){
+      return '<button class="chip" data-k="'+x.k+'" data-v="'+esc(x.v)+'">'+esc(x.label)+' <small>'+KIND[x.k]+'</small></button>'}).join('')+(hits.length>40?'<span class="note">y '+(hits.length-40)+' mas; escribe mas letras.</span>':'')+'</div>';
   }
-  $('serialGo').onclick=searchSerial;
-  $('serialSearch').addEventListener('keydown',function(e){if(e.key==='Enter')searchSerial();});
+  $('qgo').onclick=search;
+  $('qall').onclick=function(){$('q').value='';$('qmsg').textContent='';open('all')};
+  $('q').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();search()}});
+  $('q').addEventListener('input',function(e){
+    /* al elegir una opcion de la lista sugerida, buscar de inmediato */
+    if(!e.inputType||e.inputType==='insertReplacementText'){var q=low($('q').value);if(IDX.some(function(x){return x.l===q}))search()}
+  });
+  $('qmsg').addEventListener('click',function(e){var b=e.target.closest('button.chip');if(b){$('qmsg').textContent='';open(b.dataset.k,b.dataset.v)}});
+  function go(tr){if(tr&&tr.dataset.k){$('qmsg').textContent='';open(tr.dataset.k,tr.dataset.v);$('s2').scrollIntoView({behavior:'smooth',block:'start'})}}
+  $('rtables').addEventListener('click',function(e){if(e.target.closest('input'))return;go(e.target.closest('tr[data-k]'))});
+  $('rtables').addEventListener('keydown',function(e){if((e.key==='Enter'||e.key===' ')&&!e.target.closest('input')){var tr=e.target.closest('tr[data-k]');if(tr){e.preventDefault();go(tr)}}});
+  $('rtables').addEventListener('change',function(e){
+    var t=e.target;if(!t.classList||!t.classList.contains('zname'))return;
+    var v=t.value.trim(),id=t.dataset.z;
+    if(v&&v!==(DEF[id]||('Zona '+id)))ZN[id]=v;else delete ZN[id];
+    try{localStorage.setItem('venta_zonas',JSON.stringify(ZN))}catch(err){}
+    buildIndex();if(CUR)CUR.reopen();
+  });
 
-  $('dl').onclick=async function(){
-    if(!RES)return;
-    var msg=$('dlmsg');msg.className='msg';msg.textContent='Preparando archivo...';
+  /* ---------- Descarga ---------- */
+  async function saveFile(name,blob){
+    var dls=null;
+    try{dls=(window.claude&&window.claude.use)?await window.claude.use('downloads'):null}catch(e){dls=null}
+    if(dls){
+      try{await dls.save({filename:name,data:blob});return}
+      catch(e){if(e&&e.code==='declined')throw e}
+    }
+    var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.style.display='none';
+    document.body.appendChild(a);a.click();
+    setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},5000);
+  }
+  $('rdl').onclick=async function(){
+    if(!CUR)return;
+    var msg=$('rdlmsg');msg.className='msg';msg.textContent='Preparando archivo...';
     try{
-      var buf=await makeXlsx(RES);
-      var slug=RES.user.replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'');
-      await saveFile('Venta_por_terminal_con_propinas_'+slug+'.xlsx',buf);
-      msg.className='msg ok';msg.textContent='Archivo guardado.';
+      await saveFile(CUR.file,XL.writeBook(CUR.book()));
+      msg.className='msg ok';msg.textContent='Archivo guardado: '+CUR.file;
     }catch(e){
       msg.className='msg bad';
       msg.textContent=(e&&e.code==='declined')?'Descarga cancelada.':'No se pudo guardar el archivo'+(e&&e.message?': '+e.message:'.');
@@ -821,3 +697,4 @@ var XL=(function(){
   };
 })();
 </script>
+
